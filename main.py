@@ -1,3 +1,4 @@
+
 import torch
 import torch.optim as optim
 import torch.nn as nn
@@ -5,20 +6,22 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
 class CNN(nn.Module):
     def __init__(self):
         super().__init__()
         # image starts as 28x28
-        # then it goes to 24x24 (from size 5 kernel)
-        # then 12x12 (from maxpooling)
-        # then 8x8 (another size 5 kernel)
+        # then it goes to 26x26 (from size 3 kernel)
+        # then 13x13 (from maxpooling)
+        # then 11x11 (another size 3 kernel)
         # finally 4x4 from maxpooling again
-        self.conv1 = nn.Conv2d(1, 6, 5) # 1 input channel (Greyscale), 6 output channels (6 feature maps), 5x5 kernel
+        self.conv1 = nn.Conv2d(1, 32, 3, padding=1) # 1 input channel (Greyscale), 6 output channels (32 feature maps), 3x3 kernel
         self.pool = nn.MaxPool2d(2, 2) # compact feature maps with 2x2 kernel and slide of 2, shrinks it by factor of 2
-        self.conv2 = nn.Conv2d(6, 16, 5) # 6 input feature maps, 16 output feature maps, 5x5 kernel
-        self.fc1 = nn.Linear(16*4*4, 120) # 16 4x4 feature maps, all flattened to a 256 dimensional vector to be passed through the linear layers
-        self.fc2 = nn.Linear(120, 84)
-        self.fc3 = nn.Linear(84, 10)
+        self.conv2 = nn.Conv2d(32, 64, 3, padding=1) # 32 input feature maps, 64 output feature maps, 3x3 kernel
+        self.fc1 = nn.Linear(64*7*7, 128) # 64 7x7 feature maps, all flattened to a 3136 dimensional vector to be passed through the linear layers
+        self.fc2 = nn.Linear(128, 64)
+        self.fc3 = nn.Linear(64, 10)
 
     def forward(self, x):
         x = self.pool(F.relu(self.conv1(x)))
@@ -37,6 +40,8 @@ def train(model, epochs, trainloader, optimizer, loss_function):
         count = 0
         for j, data in enumerate(trainloader):
             inputs, labels = data
+            inputs = inputs.to(device)
+            labels = labels.to(device)
 
             optimizer.zero_grad()
             outputs = model(inputs)
@@ -48,18 +53,22 @@ def train(model, epochs, trainloader, optimizer, loss_function):
             running_loss += loss.item() # returns just an int of loss
             count+=1
         print(f'Epoch {i + 1}, loss: {running_loss / count:.3f}')
+        test(model, test_loader)
         running_loss = 0.0
 
 def test(model, test_loader):
     model.eval()
     correct = 0
     total = 0
-    for images, labels in test_loader:
-        outputs = model(images)
-        predicted = torch.argmax(outputs, 1)
-        correct+= (predicted == outputs).sum().item()
-        total +=1
-    print(f"Accuracy: {correct/total:.2f}")
+    with torch.no_grad():
+      for images, labels in test_loader:
+          images = images.to(device)
+          labels = labels.to(device)
+          outputs = model(images)
+          predicted = torch.argmax(outputs, dim=1)
+          correct+= (predicted == labels).sum().item()
+          total += labels.size(0)
+    print(f"Accuracy: {correct/total*100:.2f}")
 
 transform = transforms.Compose([
     transforms.ToTensor(),
@@ -72,13 +81,12 @@ test_set = datasets.FashionMNIST(root="./data", train=False, download=True, tran
 train_loader = DataLoader(train_set, 64, shuffle=True)
 test_loader = DataLoader(test_set, 64, shuffle=False)
 
-model = CNN()
+model = CNN().to(device)
 
 learning_rate = 0.001
-epochs = 10
+epochs = 30
 
 criterion = nn.CrossEntropyLoss()
-optimizer = optim.SGD(model.parameters(), learning_rate, momentum=0.9)
+optimizer = optim.Adam(model.parameters(), learning_rate)
 
 train(model, epochs, train_loader, optimizer, criterion)
-test(model, test_loader)
