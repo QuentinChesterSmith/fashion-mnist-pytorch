@@ -1,4 +1,3 @@
-
 import torch
 import torch.optim as optim
 import torch.nn as nn
@@ -6,16 +5,19 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 
+import matplotlib.pyplot as plt
+
+# Device
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 class CNN(nn.Module):
     def __init__(self):
         super().__init__()
         # image starts as 28x28
-        # then it goes to 26x26 (from size 3 kernel)
-        # then 13x13 (from maxpooling)
-        # then 11x11 (another size 3 kernel)
-        # finally 4x4 from maxpooling again
+        # then it stays at 28x28 (from size 3 kernel plus padding = 1)
+        # then 24x24 (from maxpooling)
+        # then 14x14 again (another size 3 kernel plus padding = 1)
+        # finally 7x7 from maxpooling again
         self.conv1 = nn.Conv2d(1, 32, 3, padding=1) # 1 input channel (Greyscale), 6 output channels (32 feature maps), 3x3 kernel
         self.pool = nn.MaxPool2d(2, 2) # compact feature maps with 2x2 kernel and slide of 2, shrinks it by factor of 2
         self.conv2 = nn.Conv2d(32, 64, 3, padding=1) # 32 input feature maps, 64 output feature maps, 3x3 kernel
@@ -33,7 +35,6 @@ class CNN(nn.Module):
         return x
 
 def train(model, epochs, trainloader, optimizer, loss_function):
-
     model.train()
     for i in range(epochs):
         running_loss = 0
@@ -49,12 +50,10 @@ def train(model, epochs, trainloader, optimizer, loss_function):
             loss.backward()
             optimizer.step()
 
-            # print stats
             running_loss += loss.item() # returns just an int of loss
             count+=1
         print(f'Epoch {i + 1}, loss: {running_loss / count:.3f}')
         test(model, test_loader)
-        running_loss = 0.0
 
 def test(model, test_loader):
     model.eval()
@@ -84,7 +83,7 @@ test_loader = DataLoader(test_set, 64, shuffle=False)
 model = CNN().to(device)
 
 learning_rate = 0.001
-epochs = 30
+epochs = 10
 
 criterion = nn.CrossEntropyLoss()
 optimizer = optim.Adam(model.parameters(), learning_rate)
